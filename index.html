@@ -7413,6 +7413,12 @@ function buildRecCardInnerHTML(entry) {
   const inProgress = st === 'started' || st === 'recording';
   const interrupted = entry._interrupted || (inProgress && entry._lastPartsGrowMs && (Date.now() - entry._lastPartsGrowMs > 10 * 60 * 1000));
   const partial = st === 'partial' || (entry.meta.missingSegments > 0) || (missing.length > 0);
+  // A recording made while the phone was in a call (or with the phone's microphone
+  // muted) arrives as a perfectly valid file that holds nothing but silence. Show
+  // that plainly instead of pretending it is a normal recording.
+  const silentFlag = recData.silent === true || String(recData.silent || '').toLowerCase() === 'true';
+  const flatPeaks = !!(entry._peaks && entry._peaks.length && entry._peaks.every(p => Math.abs(p.min || 0) < 0.002 && Math.abs(p.max || 0) < 0.002));
+  const noSound = silentFlag || flatPeaks;
   if (parts > 0 && entry._blobUrl) {
     status = `<span class="vmeta rec-badge-playable" style="margin-left:8px">\u25CF Playable (${parts} part${parts > 1 ? 's' : ''}) \u2022 ${durLabel}s</span>`;
     hasWave = !!entry._peaks;
@@ -7445,6 +7451,10 @@ function buildRecCardInnerHTML(entry) {
   } else {
     status = `<span class="vmeta rec-badge-nodata" style="margin-left:8px">\u25CF No audio data</span>`;
   }
+  if (noSound) {
+    const why = silentFlag ? 'recorded while the phone was in a call or its microphone was muted' : 'this recording holds no detectable sound';
+    status = `<span class="vmeta" style="color:var(--danger);font-weight:700;margin-left:8px">\u26A0 NO SOUND \u2014 ${why}</span>` + (status || '');
+  }
   const metaBits = [createdAt ? `Started: ${createdAt}` : '', `Duration: ${durLabel}s`];
   if (requestedDur) metaBits.push(`Requested: ${requestedDur}s`);
   if (recData.sessionRequestedDurationSec && recData.sessionRequestedDurationSec !== requestedDur) metaBits.push(`Full request: ${recData.sessionRequestedDurationSec}s`);
@@ -7457,6 +7467,7 @@ function buildRecCardInnerHTML(entry) {
   const partsLabel = parts ? parts : (expectedSegs ? expectedSegs + ' (not loaded)' : 0);
   metaBits.push(`Size: ${sizeMb}MB`, `Parts: ${partsLabel}`, `Type: ${mt}`);
   if (recData.status) metaBits.push('Status: ' + escHtml(recData.status));
+  if (noSound) metaBits.push('Sound: none detected');
   const meta = metaBits.filter(Boolean).join('  \u2022  ');
   let player = '';
   let wave = '';
